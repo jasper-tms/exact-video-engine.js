@@ -6168,6 +6168,7 @@ class VideoEngine extends EventTarget {
     this._playheadMovedAt = 0;        // tick timestamp of the last move of it
 
     this._shownFrame = -1;
+    this._seekOrigin = -1;            // frame a paused seek left; see _noteSeekOrigin
     this._lastBitmap = null;
     this._lastNow = 0;
 
@@ -6259,7 +6260,11 @@ class VideoEngine extends EventTarget {
   }
 
   get currentTime() { return this.playhead; }
-  set currentTime(t) { this.playhead = Math.max(0, Math.min(this.duration, t)); }
+  set currentTime(t) {
+    t = Math.max(0, Math.min(this.duration, t));
+    this._noteSeekOrigin(t < this._firstPresentedTime ? -1 : this.frameAtTime(t));
+    this.playhead = t;
+  }
 
   // The composition time of display frame 0 — where playback begins and where a
   // loop wraps back to. A leading empty edit puts this past zero: the void
@@ -6330,10 +6335,26 @@ class VideoEngine extends EventTarget {
   seekToFrame(n) {
     if (!this._index) return;
     n = Math.max(0, Math.min(this.numFrames - 1, n | 0));
+    this._noteSeekOrigin(n);
     this.playhead = this._index.presentationTimes[n];
   }
 
-  play() { if (this.ready && !this.playing) { this.playing = true; this._lastNow = 0; } }
+  // A paused seek keeps the frame it left on screen resident (see _evict), so a
+  // viewer flipping back and forth between two frames gets each one back from
+  // memory instead of re-decoding its run from the keyframe every time. Only
+  // the one frame, and only until playback starts: play() releases it.
+  _noteSeekOrigin(targetFrame) {
+    if (this.playing || this._shownFrame < 0 || targetFrame === this._shownFrame) return;
+    this._seekOrigin = this._shownFrame;
+  }
+
+  play() {
+    if (this.ready && !this.playing) {
+      this.playing = true;
+      this._lastNow = 0;
+      this._seekOrigin = -1;
+    }
+  }
   pause() { this.playing = false; }
 
   // Change the decoded-frame memory ceiling at runtime — the same quantity the
@@ -6794,6 +6815,8 @@ class VideoEngine extends EventTarget {
       // frame falls outside the keep window, so guard it until a new frame
       // replaces it. It becomes evictable again the moment _shownFrame moves on.
       if (key === this._shownFrame) continue;
+      // Nor the frame a paused seek just left (see _noteSeekOrigin).
+      if (key === this._seekOrigin) continue;
       const bitmap = this._cache.get(key);
       if (bitmap) bitmap.close();
       this._cache.delete(key);
@@ -6817,7 +6840,9 @@ class VideoEngine extends EventTarget {
     while (this._cache.size > this._cacheBudget) {
       const key = keys.shift();
       if (key === undefined) break;
-      if (key === this._shownFrame) continue;   // pinned: see the keep-pass note
+      // Pinned: see the keep-pass notes. The seek origin still counts toward
+      // the budget, so holding it costs one read-ahead frame, not extra memory.
+      if (key === this._shownFrame || key === this._seekOrigin) continue;
       const bitmap = this._cache.get(key);
       if (bitmap) bitmap.close();
       this._cache.delete(key);
@@ -7690,6 +7715,7 @@ class VideoEngine extends EventTarget {
     this._playheadMovedAt = 0;
     this._lastBitmap = null;
     this._shownFrame = -1;
+    this._seekOrigin = -1;
     this._hideError();
   }
 

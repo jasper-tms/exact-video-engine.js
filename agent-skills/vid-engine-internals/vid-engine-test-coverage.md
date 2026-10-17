@@ -325,6 +325,21 @@ an 18-sample lag instead. It also runs a control with the bound forced back to 1
 and asserts a frame is stranded, so a stub that stopped reproducing the lag would
 fail rather than pass vacuously.
 
+## Seek origin (plain Node)
+
+`seek-origin-test.mjs` pins that a paused seek keeps the frame it left resident,
+so flipping between two frames A and B comes out of the cache after the first
+flip. It runs twice, once per eviction pass that could drop the frame: A and B
+in different GOPs (A falls outside B's keep window, so the keep-window pass must
+spare it), and both in one long GOP (A sits inside B's keep window, which reaches
+back to the keyframe, but farthest behind the playhead, so the byte-budget pass
+must spare it). Each case also pins that the pinned frame stays under the
+budget, and that playing on from B lets A go. The host's per-tick re-request is
+emulated after every paint; without it nothing runs eviction once the old frame
+leaves the screen, and the test passes with or without the pin. A real decoder
+would only add timing noise, so a stub decoder emits every frame as soon as it
+is fed.
+
 ## Paused frame
 
 The invariant the whole engine exists to hold: when playback PAUSES, the image

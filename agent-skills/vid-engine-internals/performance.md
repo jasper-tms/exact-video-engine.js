@@ -164,3 +164,13 @@ the previous keyframe into a GOP that would have to be decoded afresh. When
 read-ahead is full the budget spends itself there and little of the run
 survives; when it is not — a seek near the clip's end, say — the slack holds
 more of the run instead.
+
+One frame outside the window survives a paused seek: the frame the seek left on
+screen (`_seekOrigin`, recorded by `seekToFrame` and the `currentTime` setter).
+A viewer comparing two frames flips A, B, A, B with programmatic seeks, and
+without the pin each flip re-decodes its target's run from the keyframe — on a
+long GOP, seconds per flip. With it, each flip after the first comes out of the
+cache, and the frame just left becomes the new pin. It is exactly one frame (not
+its neighbours), it is released by `play()`, a seek during playback records
+none, and it counts toward `cacheBytes`: holding it costs one read-ahead frame,
+never extra memory. `test/seek-origin-test.mjs` pins it.
