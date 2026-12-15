@@ -87,7 +87,7 @@ WebKit reports the same *"Decoder failure"* string for two different problems:
 |---|---|---|---|
 | H.264 8-bit (High/Main) | works | works | works |
 | HEVC 8-bit | works | works where the platform decodes HEVC | works |
-| **HEVC Main 10** (iPhone HDR default, with or without Dolby Vision profile 8) | **dishonest yes: claims support, decodes frame 0, dies mid-stream** | works | works |
+| **HEVC Main 10** (iPhone HDR default, with or without Dolby Vision profile 8) | **dishonest yes: claims support, decodes frame 0, dies mid-stream** | works | works, except in **old Firefox on macOS**: seeking kills it, and it can be garbled; looping fails in any Firefox (see below) |
 | H.264 High 10 (no hardware decoder exists anywhere) | honest no at load → auto-fallback to native, invisible | works (software decode) | works (software decode) |
 | VP8 and VP9 **in WebM** | works | works | works where the browser plays WebM |
 | AV1 **in WebM** | honest no at load → falls to native, which also cannot decode it → clip refused | works | Chromium/Firefox play it; WebKit does not |
@@ -105,6 +105,26 @@ says yes, frame 0 decodes, frame 1 never arrives — for 8-bit Main, not just th
 containers, this is a property of that WebKit build's HEVC decoding, NOT of the
 Matroska path; do not chase it as a container bug. It is also why the HEVC
 Matroska fixture is a parser-only test rather than a browser walk.
+
+**HEVC in Firefox on macOS** only ever gets the native tier, as Firefox's
+WebCodecs honestly refuses it. Older versions then have two bugs that the
+engine cannot route around. The fix is to update Firefox: version 162 has
+neither.
+
+- **Seeking an open-GOP clip (such as an iPhone HEVC clip) kills the
+  `<video>`** in Firefox 136 and 151, at any bit depth, with
+  `AppleVTDecoder::OnDecodeError:ffffbae2` (VideoToolbox's "reference
+  missing"). Playing from the start works.
+- **10-bit frames drawn to a canvas are garbled in Firefox 136** (green and
+  purple, with the picture repeated side by side), so pixels read back are
+  wrong too. Firefox 151 draws them correctly. Headless Firefox does not
+  reproduce this one; test in a visible window.
+
+**Looping on the native tier in Firefox**, up to and including 162, fails with
+"container index disagrees". This is an engine bug: after the video loops,
+Firefox's `mediaTime` keeps counting up instead of returning to zero, which
+`_checkPresentedFrame` takes for a mismatch. Do not assume it restarts at
+`video.duration`: an iPhone clip reporting 8 seconds restarted at 8.02.
 
 ## AVI-in-WebCodecs: WebKit needs AVCC, not Annex B (a second dishonest yes)
 
