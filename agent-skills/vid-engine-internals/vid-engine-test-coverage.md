@@ -128,8 +128,10 @@ host seeked PAST the region is not yanked back but plays to the clip's end and
 wraps into the region from there (the reason the implementation tests for a
 forward *crossing* rather than for "playhead is past the end" — a version that
 tested only the latter passes every other case); that `loop === false` leaves
-the region inert; and that with no region set, looping is what it was before the
-feature existed.
+the region inert; and that with no region set, looping is what it was before
+the feature existed. On the native tier that last one also runs past two wraps,
+which catches Firefox's own loop: its `mediaTime` carries on across a wrap, so
+without the engine's seek the engine reports the last frame and then fails.
 
 The tiers are asserted at different exactness, and the gap is the element's, not
 the engine's. VideoEngine is stepped by a **synthetic host clock** — a quarter

@@ -64,6 +64,16 @@ export class NativeVideoEngine extends EventTarget {
     this._indexStrikes = 0;        // consecutive presented frames that missed the table
 
     this._loop = true;
+    // Firefox's element loop is unusable here: after it wraps, the presented
+    // frame's mediaTime keeps counting up from where the last pass ended instead
+    // of starting over, by a period that can be neither the element's duration
+    // nor the index's (it runs to the end of the longest track, so a clip whose
+    // audio outlasts its video by 20 ms loops 20 ms late). Frame numbers read
+    // from that clock are wrong, and the disagreement watcher fails the engine
+    // a few frames into every second pass. So on Firefox the element never
+    // loops itself: every wrap is a seek of ours (see the 'ended' listener),
+    // after which mediaTime is back on the index's timeline.
+    this._wrapsBySeeking = detectBrowserEngine() === 'gecko';
     // The optional loop region (see the loopStartFrame/loopEndFrame accessors).
     // While one is set the element's own loop is off and both wraps — the
     // region's end and the clip's end — are ours to fire.
@@ -91,11 +101,12 @@ export class NativeVideoEngine extends EventTarget {
     // across load()s.
     videoElement.addEventListener('seeking', () => { this._indexStrikes = 0; });
 
-    // With a loop region set the element's native loop is off (_syncNativeLoop),
-    // so reaching the clip's end is ours to handle. This is the seeked-past-the-
-    // region case: wrap to the region's start, the one place every wrap goes.
+    // When the element's native loop is off while looping (_syncNativeLoop),
+    // reaching the clip's end is ours to handle: on Firefox always, elsewhere in
+    // the seeked-past-the-region case. Wrap to the region's start, the one
+    // place every wrap goes (frame 0 when there is no region).
     videoElement.addEventListener('ended', () => {
-      if (!this._loop || !this._hasLoopRegion) return;
+      if (!this._loop || this.video.loop) return;
       this.seekToFrame(this._loopStartFrame ?? 0);
       const promise = this.video.play();
       if (promise) promise.catch(() => {});
@@ -173,8 +184,11 @@ export class NativeVideoEngine extends EventTarget {
 
   // The element can only loop the whole clip, so a loop region means taking its
   // native loop away and firing both wraps ourselves — the region's end from the
-  // presented-frame clock, the clip's end from the 'ended' listener.
-  _syncNativeLoop() { this.video.loop = this._loop && !this._hasLoopRegion; }
+  // presented-frame clock, the clip's end from the 'ended' listener. Firefox
+  // never gets the native loop (see _wrapsBySeeking).
+  _syncNativeLoop() {
+    this.video.loop = this._loop && !this._hasLoopRegion && !this._wrapsBySeeking;
+  }
 
   // The composition time a wrap fires at: the start of the frame after the
   // region's last, or the clip's end when the region runs to it. Mirrors

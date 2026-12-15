@@ -181,6 +181,23 @@ const CASES = {
     return watchPresentedFrames(engine, 2000);
   },
 
+  // Whole-clip looping on the <video> tier, run past two wraps. Firefox's own
+  // element loop keeps its presented-frame clock counting up across a wrap,
+  // which read as the clip's last frame and failed the engine a few frames into
+  // the second pass; the engine therefore wraps there itself.
+  async 'native-no-region'(engine) {
+    engine.loop = true;
+    engine.loopStartFrame = null;
+    engine.loopEndFrame = null;
+    const fatalMessages = [];
+    engine.addEventListener('errormessage', (event) => {
+      if (event.detail && event.detail.fatal) fatalMessages.push(event.detail.message);
+    });
+    await engine.ensureFrame(engine.numFrames - 6);
+    const result = await watchPresentedFrames(engine, 2600);
+    return Object.assign(result, { fatalMessages, frameIndexIsExact: engine.frameIndexIsExact });
+  },
+
   async 'native-no-loop'(engine) {
     engine.loop = false;
     engine.loopStartFrame = REGION_START;

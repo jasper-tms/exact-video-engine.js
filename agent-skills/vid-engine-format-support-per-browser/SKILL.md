@@ -87,7 +87,7 @@ WebKit reports the same *"Decoder failure"* string for two different problems:
 |---|---|---|---|
 | H.264 8-bit (High/Main) | works | works | works |
 | HEVC 8-bit | works | works where the platform decodes HEVC | works |
-| **HEVC Main 10** (iPhone HDR default, with or without Dolby Vision profile 8) | **dishonest yes: claims support, decodes frame 0, dies mid-stream** | works | works, except in **old Firefox on macOS**: seeking kills it, and it can be garbled; looping fails in any Firefox (see below) |
+| **HEVC Main 10** (iPhone HDR default, with or without Dolby Vision profile 8) | **dishonest yes: claims support, decodes frame 0, dies mid-stream** | works | works, except in **old Firefox on macOS**: seeking kills it, and it can be garbled (see below) |
 | H.264 High 10 (no hardware decoder exists anywhere) | honest no at load → auto-fallback to native, invisible | works (software decode) | works (software decode) |
 | VP8 and VP9 **in WebM** | works | works | works where the browser plays WebM |
 | AV1 **in WebM** | honest no at load → falls to native, which also cannot decode it → clip refused | works | Chromium/Firefox play it; WebKit does not |
@@ -120,11 +120,9 @@ neither.
   wrong too. Firefox 151 draws them correctly. Headless Firefox does not
   reproduce this one; test in a visible window.
 
-**Looping on the native tier in Firefox**, up to and including 162, fails with
-"container index disagrees". This is an engine bug: after the video loops,
-Firefox's `mediaTime` keeps counting up instead of returning to zero, which
-`_checkPresentedFrame` takes for a mismatch. Do not assume it restarts at
-`video.duration`: an iPhone clip reporting 8 seconds restarted at 8.02.
+**Looping on the native tier in Firefox** failed with "container index
+disagrees" in engines before v2.11.1, for any clip. Firefox's own loop is not
+used there any more; see native-engine-exactness.md.
 
 ## AVI-in-WebCodecs: WebKit needs AVCC, not Annex B (a second dishonest yes)
 

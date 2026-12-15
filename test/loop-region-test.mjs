@@ -329,6 +329,31 @@ const CASES = [
     },
   },
   {
+    name: 'native-no-region',
+    mode: 'native',
+    expectedTier: 'native (container index, presented clock)',
+    check(result, problems) {
+      const { numFrames, fatalMessages, frameIndexIsExact } = result;
+      const frames = realFrames(result.frames);
+      if (fatalMessages.length) {
+        problems.push(`whole-clip looping failed the engine: ${fatalMessages.join(' | ')}`);
+      }
+      if (!frameIndexIsExact) problems.push('frameIndexIsExact went false while looping');
+      const wraps = wrapsIn(frames);
+      if (wraps.length < 2) {
+        problems.push(`${wraps.length} wrap(s) in 2.6s of looping a 1s clip, expected `
+          + `at least 2 — ${show(frames)}`);
+      }
+      // From the clip's end (give or take the frames Firefox's sampler
+      // coalesces away) to its start.
+      const wrongWrap = wraps.find((wrap) => wrap.from < numFrames - 3 || wrap.to > 1);
+      if (wrongWrap) {
+        problems.push(`a wrap went from frame ${wrongWrap.from} to ${wrongWrap.to}, `
+          + `expected the clip's end to its start — ${show(frames)}`);
+      }
+    },
+  },
+  {
     name: 'native-no-loop',
     mode: 'native',
     expectedTier: 'native (container index, presented clock)',

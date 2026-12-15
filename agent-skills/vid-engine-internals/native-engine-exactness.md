@@ -23,6 +23,17 @@ Firefox's `requestVideoFrameCallback` echoes the seek target rather than the
 landed frame's real timestamp. Post-seek readbacks are therefore exempt from
 the disagreement watcher below — the echo says nothing about the table.
 
+Firefox's own looping (`video.loop`) is not used. After it wraps, `mediaTime`
+keeps counting up from where the last pass ended instead of starting over, so
+it would map to the clip's last frame and trip the watcher. The period is not
+one the engine can know: it runs to the end of the longest track, so an iPhone
+clip whose audio outlasts its video by 20 ms wraps at 8.02 s while both the
+element and the index say 8. On Gecko every wrap is therefore the engine's own
+seek, from the 'ended' listener, which puts `mediaTime` back on the index's
+timeline. Chromium and WebKit reset `mediaTime` on a native loop, and keep it:
+a seek would cost Chromium a frame at each wrap (see the loop-region notes in
+vid-engine-test-coverage.md).
+
 ## Timeline calibration and edit lists
 
 Three things are load-bearing, and all are tested (see vid-engine-test-coverage.md):
